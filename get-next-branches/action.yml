@@ -1,0 +1,19 @@
+name: 'Get next branches'
+description: 'Gets the branches to forward merge into, based on a configurable branch order. Returns a JSON array that can be used as a job matrix'
+author: 'Workday'
+inputs:
+  branch:
+    description: 'The current branch name. If not provided, it will default to the current ref provided by the Github Action (whatever ref triggered the job)'
+  order:
+    description: 'Forward merge order. Use "->" between a branch and the next one. Separate multiple rules with new lines or commas. Chains such as "a -> b -> c" are allowed'
+    default: |
+      support -> master -> prerelease/minor -> prerelease/major
+      main -> prerelease/minor
+outputs:
+  branches:
+    description: 'JSON array of the next branch names, for example ["preminor/tokens","preminor/icons"]. It is "[]" for the last branch of a chain'
+  has-next:
+    description: '"true" if there is at least one next branch, otherwise "false"'
+runs:
+  using: 'node24'
+  main: '../dist/actions/getNextBranches.js'
