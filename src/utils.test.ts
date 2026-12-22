@@ -3,6 +3,7 @@ import {
   getCommitBody,
   getCommitParts,
   getMergeData,
+  getNextBranches,
   getReleaseTitle,
   getSections,
   mergeAuthors,
@@ -817,5 +818,43 @@ describe('utils', () => {
         '## [v5.2.0](https://github.com/Workday/canvas-kit/releases/tag/v5.2.0) (2021-09-05)',
       )
     })
+  })
+})
+
+describe('getNextBranches', () => {
+  const chain = 'support -> master -> prerelease/minor -> prerelease/major'
+  const tree = `
+    support -> main
+    main -> preminor/tokens, main -> preminor/icons
+    preminor/tokens -> premajor/tokens
+  `
+
+  it('should follow a chain', () => {
+    expect(getNextBranches('support', chain)).toEqual(['master'])
+    expect(getNextBranches('prerelease/minor', chain)).toEqual(['prerelease/major'])
+  })
+
+  it('should return every direct next branch', () => {
+    expect(getNextBranches('main', tree)).toEqual(['preminor/tokens', 'preminor/icons'])
+  })
+
+  it('should return an empty array for the last branch', () => {
+    expect(getNextBranches('preminor/icons', tree)).toEqual([])
+  })
+
+  it('should not repeat a branch', () => {
+    expect(getNextBranches('a', 'a -> b, a -> b')).toEqual(['b'])
+  })
+
+  it('should fail for a branch that is not in the order', () => {
+    expect(() => getNextBranches('feature', tree)).toThrow('"feature"')
+  })
+
+  it.each(['main', 'main ->', 'a -> b c -> d'])('should fail for the invalid rule "%s"', rule => {
+    expect(() => getNextBranches('main', rule)).toThrow('Invalid branch order rule')
+  })
+
+  it('should fail for a cycle', () => {
+    expect(() => getNextBranches('a', 'a -> b -> c, c -> a')).toThrow('a -> b -> c -> a')
   })
 })

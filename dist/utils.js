@@ -12,6 +12,8 @@ exports.getReleaseTitle = getReleaseTitle;
 exports.getReleaseNotes = getReleaseNotes;
 exports.getChangelogEntry = getChangelogEntry;
 exports.getNextBranch = getNextBranch;
+exports.parseBranchOrder = parseBranchOrder;
+exports.getNextBranches = getNextBranches;
 /**
  * Creates a commit message out of Sections. This commit message will be processed later for
  * changelog and release note.
@@ -417,4 +419,57 @@ function getNextBranch(branch) {
         default:
             throw Error(`Could not determine a forward merge branch for "${branch}". Supported branch inputs are support, master, main, and prerelease/minor`);
     }
+}
+/**
+ * Parses a forward merge order such as "support -> main, main -> preminor/tokens" into a map of
+ * each branch to the branches directly after it. Rules are separated by new lines or commas.
+ */
+function parseBranchOrder(order) {
+    const graph = new Map();
+    order
+        .split(/[\n,]/)
+        .map(rule => rule.trim())
+        .filter(Boolean)
+        .forEach(rule => {
+        const branches = rule.split('->').map(branch => branch.trim());
+        if (branches.length < 2 || branches.some(branch => !branch || /\s/.test(branch))) {
+            throw Error(`Invalid branch order rule "${rule}". Expected a format like "main -> next"`);
+        }
+        branches.forEach((branch, index) => {
+            const next = graph.get(branch) || [];
+            const target = branches[index + 1];
+            if (target && !next.includes(target)) {
+                next.push(target);
+            }
+            graph.set(branch, next);
+        });
+    });
+    assertNoCycles(graph);
+    return graph;
+}
+// A cycle would make forward merges trigger each other forever
+function assertNoCycles(graph) {
+    const checked = new Set();
+    const visit = (branch, path) => {
+        var _a;
+        if (path.includes(branch)) {
+            const cycle = [...path.slice(path.indexOf(branch)), branch].join(' -> ');
+            throw Error(`Branch order contains a cycle: ${cycle}`);
+        }
+        if (!checked.has(branch)) {
+            (_a = graph.get(branch)) === null || _a === void 0 ? void 0 : _a.forEach(next => visit(next, [...path, branch]));
+            checked.add(branch);
+        }
+    };
+    graph.forEach((_, branch) => visit(branch, []));
+}
+function getNextBranches(branch, order) {
+    const graph = parseBranchOrder(order);
+    const next = graph.get(branch);
+    if (!next) {
+        throw Error(`Could not determine a forward merge branch for "${branch}". Branches in the order are ${[
+            ...graph.keys(),
+        ].join(', ')}`);
+    }
+    return next;
 }

@@ -80,6 +80,53 @@ jobs:
             Release job failed. Please check error logs.
 ```
 
+### `get-next-branches`
+
+Returns the branches to forward merge the current branch into, based on an order you define. Use `->` between a branch and the next one, and separate rules with new lines or commas. Chains such as `a -> b -> c` are allowed, and cycles are rejected.
+
+| Input    | Required | Default                                                                                 |
+| -------- | -------- | --------------------------------------------------------------------------------------- |
+| `branch` | No       | The branch that triggered the workflow                                                  |
+| `order`  | No       | `support -> master -> prerelease/minor -> prerelease/major`, `main -> prerelease/minor` |
+
+| Output     | Description                                                         |
+| ---------- | ------------------------------------------------------------------- |
+| `branches` | JSON array of the direct next branches. `[]` at the end of a chain. |
+| `has-next` | `true` if `branches` is not empty.                                  |
+
+A branch that is not in the order fails the action.
+
+#### Example
+
+```yml
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    outputs:
+      branches: ${{ steps.next.outputs.branches }}
+      has-next: ${{ steps.next.outputs.has-next }}
+    steps:
+      - uses: Workday/canvas-kit-actions/get-next-branches@v2
+        id: next
+        with:
+          order: |
+            support -> main
+            main -> preminor/tokens
+            main -> preminor/icons
+            preminor/tokens -> premajor/tokens
+
+  merge:
+    needs: next
+    if: needs.next.outputs.has-next == 'true' # an empty matrix is an error
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # a conflict in one branch should not cancel the others
+      matrix:
+        branch: ${{ fromJSON(needs.next.outputs.branches) }}
+    steps:
+      - run: echo "Merge ${{ github.ref_name }} into ${{ matrix.branch }}"
+```
+
 ### `release`
 
 Makes release based on given version or patch as default.
