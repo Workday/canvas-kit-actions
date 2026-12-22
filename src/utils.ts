@@ -501,3 +501,70 @@ export function getNextBranch(branch: string) {
       )
   }
 }
+
+/**
+ * Parses a forward merge order such as "support -> main, main -> preminor/tokens" into a map of
+ * each branch to the branches directly after it. Rules are separated by new lines or commas.
+ */
+export function parseBranchOrder(order: string) {
+  const graph = new Map<string, string[]>()
+
+  order
+    .split(/[\n,]/)
+    .map(rule => rule.trim())
+    .filter(Boolean)
+    .forEach(rule => {
+      const branches = rule.split('->').map(branch => branch.trim())
+
+      if (branches.length < 2 || branches.some(branch => !branch || /\s/.test(branch))) {
+        throw Error(`Invalid branch order rule "${rule}". Expected a format like "main -> next"`)
+      }
+
+      branches.forEach((branch, index) => {
+        const next = graph.get(branch) || []
+        const target = branches[index + 1]
+
+        if (target && !next.includes(target)) {
+          next.push(target)
+        }
+        graph.set(branch, next)
+      })
+    })
+
+  assertNoCycles(graph)
+
+  return graph
+}
+
+// A cycle would make forward merges trigger each other forever
+function assertNoCycles(graph: Map<string, string[]>) {
+  const checked = new Set<string>()
+
+  const visit = (branch: string, path: string[]) => {
+    if (path.includes(branch)) {
+      const cycle = [...path.slice(path.indexOf(branch)), branch].join(' -> ')
+      throw Error(`Branch order contains a cycle: ${cycle}`)
+    }
+    if (!checked.has(branch)) {
+      graph.get(branch)?.forEach(next => visit(next, [...path, branch]))
+      checked.add(branch)
+    }
+  }
+
+  graph.forEach((_, branch) => visit(branch, []))
+}
+
+export function getNextBranches(branch: string, order: string) {
+  const graph = parseBranchOrder(order)
+  const next = graph.get(branch)
+
+  if (!next) {
+    throw Error(
+      `Could not determine a forward merge branch for "${branch}". Branches in the order are ${[
+        ...graph.keys(),
+      ].join(', ')}`,
+    )
+  }
+
+  return next
+}
